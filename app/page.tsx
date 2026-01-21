@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Info, Maximize2, Minimize2, Square as SquareIcon, Youtube, Loader2, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, Maximize2, Minimize2, Square as SquareIcon, Youtube, Loader2, CheckCircle2, Settings2 } from 'lucide-react';
 import Image from 'next/image';
+import { generateClips, formatTime, type Clip } from '@/lib/api-client';
 
 export default function ClipConfigurationDashboard() {
   // State management
@@ -15,6 +16,9 @@ export default function ClipConfigurationDashboard() {
   const [captionStyle, setCaptionStyle] = useState(0); // 0: No captions, 1: Style 1, 2: Style 2
   const [videoLayout, setVideoLayout] = useState('fill');
   const [clipCount, setClipCount] = useState(5);
+  const [apiProvider, setApiProvider] = useState<'gemini' | 'zai'>('gemini');
+  const [generatedClips, setGeneratedClips] = useState<Clip[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const maxClips = 12;
   const minClips = 5;
@@ -40,28 +44,35 @@ export default function ClipConfigurationDashboard() {
     }
   };
 
-  const handleGenerateClips = () => {
+  const handleGenerateClips = async () => {
     if (!youtubeUrl) {
-      alert('Please enter a YouTube URL first');
+      setError('Please enter a YouTube URL first');
       return;
     }
+    
+    setError(null);
     setIsProcessing(true);
-    // Simulate processing
-    setTimeout(() => {
-      setIsProcessing(false);
-      setIsFinished(true);
-    }, 3000);
-  };
+    setIsFinished(false);
 
-  // Helper function to format seconds to HH:MM:SS
-  const formatTime = (seconds: number) => {
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hrs > 0) {
-      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    try {
+      const result = await generateClips({
+        youtubeUrl,
+        timeRange,
+        clipLength,
+        captionStyle,
+        videoLayout,
+        clipCount,
+        provider: apiProvider
+      });
+
+      setGeneratedClips(result.clips);
+      setIsFinished(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate clips');
+      console.error('Generation error:', err);
+    } finally {
+      setIsProcessing(false);
     }
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   const captionStyles = [
@@ -152,6 +163,45 @@ export default function ClipConfigurationDashboard() {
             )}
           </div>
         </section>
+
+        {/* API Provider Selection */}
+        <section className="mb-10 bg-zinc-900 rounded-2xl p-6 border border-zinc-800">
+          <div className="flex items-center gap-3 mb-4">
+            <Settings2 className="w-6 h-6 text-purple-500" />
+            <h2 className="text-xl font-semibold">AI Provider</h2>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {['gemini', 'zai'].map((provider) => (
+              <button
+                key={provider}
+                onClick={() => setApiProvider(provider as 'gemini' | 'zai')}
+                className={`px-6 py-3 rounded-xl font-medium transition-all capitalize ${
+                  apiProvider === provider
+                    ? 'bg-gradient-to-r from-purple-500 to-blue-500 text-white shadow-lg shadow-purple-500/50'
+                    : 'bg-zinc-800 text-gray-300 hover:bg-zinc-700 border border-zinc-700'
+                }`}
+              >
+                {provider === 'gemini' ? 'Google Gemini' : 'z.ai'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-4 text-sm text-gray-400">
+            {apiProvider === 'gemini' 
+              ? 'Using Google Gemini AI for intelligent clip generation with context-aware segmentation' 
+              : 'Using z.ai API for advanced video analysis and clip generation'}
+          </p>
+        </section>
+
+        {/* Error Display */}
+        {error && (
+          <section className="mb-10 bg-red-900/30 rounded-2xl p-6 border border-red-500/30">
+            <div className="flex items-center gap-2 text-red-400 mb-2">
+              <Settings2 className="w-5 h-5" />
+              <h3 className="font-semibold">Error</h3>
+            </div>
+            <p className="text-sm text-red-300">{error}</p>
+          </section>
+        )}
 
         {/* Main Configuration */}
         <div className="space-y-10">
@@ -426,20 +476,20 @@ export default function ClipConfigurationDashboard() {
           </section>
 
           {/* Results Section */}
-          {isFinished && (
+          {isFinished && generatedClips.length > 0 && (
             <section className="bg-zinc-900 rounded-2xl p-6 border border-zinc-800 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
                 <CheckCircle2 className="w-6 h-6 text-green-500" />
                 Generated Clips
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {Array.from({ length: clipCount }).map((_, i) => (
-                  <div key={i} className="bg-zinc-800 rounded-xl overflow-hidden border border-zinc-700 hover:border-purple-500/50 transition-colors group">
+                {generatedClips.map((clip) => (
+                  <div key={clip.id} className="bg-zinc-800 rounded-xl overflow-hidden border border-zinc-700 hover:border-purple-500/50 transition-colors group">
                     <div className="aspect-video bg-zinc-700 relative">
                       {videoId ? (
                         <Image
                           src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
-                          alt={`Clip ${i + 1}`}
+                          alt={clip.title}
                           fill
                           unoptimized
                           className="object-cover opacity-60 group-hover:opacity-100 transition-opacity"
@@ -449,13 +499,23 @@ export default function ClipConfigurationDashboard() {
                           <Youtube className="w-8 h-8 text-zinc-600 group-hover:text-red-500 transition-colors" />
                         </div>
                       )}
-                      <div className="absolute bottom-2 right-2 bg-black/80 px-2 py-1 rounded text-xs font-mono z-10">
-                        {clipLength}
+                      <div className="absolute bottom-2 left-2 right-2 flex justify-between items-center">
+                        <div className="bg-black/80 px-2 py-1 rounded text-xs font-mono z-10">
+                          {formatTime(clip.startTime)} - {formatTime(clip.endTime)}
+                        </div>
+                        <div className="bg-black/80 px-2 py-1 rounded text-xs font-mono z-10">
+                          {clip.endTime - clip.startTime}s
+                        </div>
                       </div>
                     </div>
                     <div className="p-4">
-                      <h3 className="font-medium mb-1 truncate">Clip #{i + 1} from {formatTime(timeRange.start)}</h3>
-                      <p className="text-xs text-gray-400 mb-3 capitalize">Layout: {videoLayout} • Style: {captionStyles[captionStyle].name}</p>
+                      <h3 className="font-medium mb-1 truncate">{clip.title}</h3>
+                      {clip.description && (
+                        <p className="text-xs text-gray-400 mb-3 line-clamp-2">{clip.description}</p>
+                      )}
+                      <p className="text-xs text-gray-500 mb-3 capitalize">
+                        Layout: {videoLayout} • Style: {captionStyles[captionStyle].name}
+                      </p>
                       <button className="w-full py-2 bg-zinc-700 hover:bg-zinc-600 rounded-lg text-sm font-medium transition-colors">
                         Download Clip
                       </button>
