@@ -1,24 +1,66 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Info, Maximize2, Minimize2, Square as SquareIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, Maximize2, Minimize2, Square as SquareIcon, Youtube, Loader2, CheckCircle2 } from 'lucide-react';
+import Image from 'next/image';
 
 export default function ClipConfigurationDashboard() {
   // State management
-  const [timeRange, setTimeRange] = useState({ start: 0, end: 724 }); // 0 to 12:04 in seconds (724 seconds)
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
+  const [totalDuration, setTotalDuration] = useState(724); // Default 12:04
+  const [timeRange, setTimeRange] = useState({ start: 0, end: 724 });
   const [clipLength, setClipLength] = useState('30~60s');
   const [captionStyle, setCaptionStyle] = useState(0); // 0: No captions, 1: Style 1, 2: Style 2
   const [videoLayout, setVideoLayout] = useState('fill');
   const [clipCount, setClipCount] = useState(5);
 
-  const totalDuration = 724; // 12:04 in seconds
   const maxClips = 12;
   const minClips = 5;
 
-  // Helper function to format seconds to MM:SS
+  const getYoutubeVideoId = (url: string) => {
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+    const match = url.match(regExp);
+    return (match && match[2].length === 11) ? match[2] : null;
+  };
+
+  const videoId = getYoutubeVideoId(youtubeUrl);
+
+  const handleUrlChange = (url: string) => {
+    setYoutubeUrl(url);
+    // Simulate fetching video info
+    const videoIdMatch = getYoutubeVideoId(url);
+    if (videoIdMatch) {
+      // For demo purposes, we'll just set a random duration between 300 and 1200 seconds
+      const randomDuration = Math.floor(Math.random() * (1200 - 300 + 1)) + 300;
+      setTotalDuration(randomDuration);
+      setTimeRange({ start: 0, end: randomDuration });
+      setIsFinished(false);
+    }
+  };
+
+  const handleGenerateClips = () => {
+    if (!youtubeUrl) {
+      alert('Please enter a YouTube URL first');
+      return;
+    }
+    setIsProcessing(true);
+    // Simulate processing
+    setTimeout(() => {
+      setIsProcessing(false);
+      setIsFinished(true);
+    }, 3000);
+  };
+
+  // Helper function to format seconds to HH:MM:SS
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
+    if (hrs > 0) {
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
@@ -69,6 +111,47 @@ export default function ClipConfigurationDashboard() {
           </h1>
           <p className="text-gray-400">Configure your video processing preferences</p>
         </header>
+
+        {/* YouTube URL Input */}
+        <section className="mb-10 bg-zinc-900 rounded-2xl p-6 border border-zinc-800">
+          <div className="flex items-center gap-3 mb-4">
+            <Youtube className="w-6 h-6 text-red-500" />
+            <h2 className="text-xl font-semibold">YouTube Video URL</h2>
+          </div>
+          <div className="flex flex-col md:flex-row gap-6">
+            <div className="flex-1">
+              <input
+                type="text"
+                placeholder="https://www.youtube.com/watch?v=..."
+                value={youtubeUrl}
+                onChange={(e) => handleUrlChange(e.target.value)}
+                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+              />
+              {youtubeUrl && (
+                <div className="mt-4 p-4 bg-zinc-800/50 rounded-xl border border-zinc-700/50">
+                  <p className="text-sm text-gray-400 flex items-center gap-2 mb-2">
+                    <CheckCircle2 className="w-4 h-4 text-green-500" />
+                    Video detected and ready for clipping
+                  </p>
+                  <p className="text-sm text-gray-400">
+                    Duration: {formatTime(totalDuration)}
+                  </p>
+                </div>
+              )}
+            </div>
+            {videoId && (
+              <div className="md:w-64 aspect-video rounded-xl overflow-hidden border border-zinc-700 bg-zinc-800 relative">
+                <Image
+                  src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
+                  alt="Video thumbnail"
+                  fill
+                  unoptimized
+                  className="object-cover"
+                />
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* Main Configuration */}
         <div className="space-y-10">
@@ -124,7 +207,7 @@ export default function ClipConfigurationDashboard() {
 
               <div className="flex justify-between text-xs text-gray-500">
                 <span>00:00</span>
-                <span>12:04</span>
+                <span>{formatTime(totalDuration)}</span>
               </div>
             </div>
           </section>
@@ -320,14 +403,68 @@ export default function ClipConfigurationDashboard() {
               <div className="text-center md:text-left">
                 <p className="text-sm text-gray-400 mb-1">Processing Status</p>
                 <p className="text-lg font-semibold">
-                  Processing {formatTime(processingDuration)} • {maxClips} clips available
+                  {isFinished ? 'Clipping Complete!' : isProcessing ? 'Processing...' : `Ready to process ${formatTime(processingDuration)}`} • {clipCount} clips requested
                 </p>
               </div>
-              <button className="px-8 py-4 bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 rounded-xl font-semibold text-lg shadow-lg shadow-purple-500/50 transition-all hover:shadow-xl hover:shadow-purple-500/60 hover:scale-105">
-                Generate Clips
+              <button
+                onClick={handleGenerateClips}
+                disabled={isProcessing || !youtubeUrl}
+                className={`px-8 py-4 bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 rounded-xl font-semibold text-lg shadow-lg shadow-purple-500/50 transition-all hover:shadow-xl hover:shadow-purple-500/60 hover:scale-105 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100 disabled:shadow-none`}
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Generating...
+                  </>
+                ) : isFinished ? (
+                  'Regenerate Clips'
+                ) : (
+                  'Generate Clips'
+                )}
               </button>
             </div>
           </section>
+
+          {/* Results Section */}
+          {isFinished && (
+            <section className="bg-zinc-900 rounded-2xl p-6 border border-zinc-800 animate-in fade-in slide-in-from-bottom-4 duration-500">
+              <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
+                <CheckCircle2 className="w-6 h-6 text-green-500" />
+                Generated Clips
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {Array.from({ length: clipCount }).map((_, i) => (
+                  <div key={i} className="bg-zinc-800 rounded-xl overflow-hidden border border-zinc-700 hover:border-purple-500/50 transition-colors group">
+                    <div className="aspect-video bg-zinc-700 relative">
+                      {videoId ? (
+                        <Image
+                          src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
+                          alt={`Clip ${i + 1}`}
+                          fill
+                          unoptimized
+                          className="object-cover opacity-60 group-hover:opacity-100 transition-opacity"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Youtube className="w-8 h-8 text-zinc-600 group-hover:text-red-500 transition-colors" />
+                        </div>
+                      )}
+                      <div className="absolute bottom-2 right-2 bg-black/80 px-2 py-1 rounded text-xs font-mono z-10">
+                        {clipLength}
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      <h3 className="font-medium mb-1 truncate">Clip #{i + 1} from {formatTime(timeRange.start)}</h3>
+                      <p className="text-xs text-gray-400 mb-3 capitalize">Layout: {videoLayout} • Style: {captionStyles[captionStyle].name}</p>
+                      <button className="w-full py-2 bg-zinc-700 hover:bg-zinc-600 rounded-lg text-sm font-medium transition-colors">
+                        Download Clip
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>
